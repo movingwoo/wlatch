@@ -121,6 +121,10 @@ sudo systemctl daemon-reload
 
 ## 개발용 테스트
 
+PR을 열거나 해당 브랜치에 새 커밋을 푸시하면 GitHub Actions의 **CI**가 Go 테스트와 패키지 빌드를 실행합니다. Ubuntu에서는 Caddy와 Nginx를 통한 패스키 로그인과 DB 백업을, Rocky Linux와 macOS에서는 패키지 실행을 확인합니다.
+
+PR 없이 시험하려면 **Actions**에서 **CI**를 열고 **Run workflow**를 선택하세요. 두 방식 모두 릴리스를 게시하지 않습니다.
+
 ```sh
 go test -race ./...
 go vet ./...

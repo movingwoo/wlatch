@@ -12,123 +12,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  verify:
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: .go-version
-      - name: Test Go packages
-        run: |
-          go test -race ./...
-          go vet ./...
-      - name: Build release packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libarchive-tools
-          tool="$RUNNER_TEMP/nfpm"
-          mkdir -p "$tool"
-          curl -fsSL --retry 3 https://github.com/goreleaser/nfpm/releases/download/v2.49.0/nfpm_2.49.0_Linux_x86_64.tar.gz -o "$tool/nfpm.tar.gz"
-          (cd "$tool" && echo '2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7  nfpm.tar.gz' | sha256sum -c - && tar -xzf nfpm.tar.gz nfpm)
-          PATH="$tool:$PATH" ./scripts/build-release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/release"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-packages
-          path: ${{ runner.temp }}/release/
-          if-no-files-found: error
-          retention-days: 7
-
-  linux:
-    needs: build
-    strategy:
-      matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-packages
-          path: ${{ runner.temp }}/release
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '22'
-      - name: Test the Ubuntu package behind both proxies
-        run: |
-          (cd "$RUNNER_TEMP/release" && sha256sum -c SHA256SUMS)
-          sudo apt-get update
-          sudo apt-get install -y nginx "$RUNNER_TEMP/release/passkey-gate-$GITHUB_REF_NAME-ubuntu-$(dpkg --print-architecture).deb"
-          sudo systemctl start passkey-gate.service passkey-gate-backup.timer
-          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:9000/_auth/healthz
-          admin=(sudo -u wlatch /usr/bin/passkey-gate --config /etc/wlatch/config.yaml)
-          backup=/var/lib/wlatch/backups/passkey-gate.db
-          "${admin[@]}" invite --name online-backup >/dev/null
-          sudo systemctl start passkey-gate-backup.service
-          test "$(sudo sqlite3 -readonly "$backup" 'PRAGMA integrity_check')" = ok
-          test "$(sudo sqlite3 :memory: ".restore '$backup'" "SELECT count(*) FROM invites WHERE name='online-backup'")" = 1
-          sudo systemctl stop passkey-gate.service
-          "${admin[@]}" invite --name offline-backup >/dev/null
-          sudo test ! -e /var/lib/wlatch/passkey-gate.db-wal
-          sudo test ! -e /var/lib/wlatch/passkey-gate.db-shm
-          sudo systemctl start passkey-gate-backup.service
-          test "$(sudo sqlite3 -readonly "$backup" 'PRAGMA integrity_check')" = ok
-          test "$(sudo sqlite3 :memory: ".restore '$backup'" "SELECT count(*) FROM invites WHERE name='offline-backup'")" = 1
-          sudo systemctl start passkey-gate.service
-          cd "$RUNNER_TEMP"
-          apt-get download caddy
-          dpkg-deb -x ./caddy_*.deb ./caddy-test
-          export CADDY_BIN="$RUNNER_TEMP/caddy-test/usr/bin/caddy"
-          export NGINX_BIN=/usr/sbin/nginx WLATCH_TEST_BINARY=/usr/bin/passkey-gate
-          export WLATCH_TEST_DEPLOY=/usr/share/wlatch/deploy
-          test "$("$WLATCH_TEST_BINARY" version)" = "$GITHUB_REF_NAME"
-          cd "$GITHUB_WORKSPACE/tests/browser"
-          npm ci
-          npx playwright-core install --with-deps chromium --only-shell
-          npm test
-          npm run test:nginx
-      - name: Install the RPM on Rocky Linux 8, 9 and 10
-        run: |
-          for major in 8 9 10; do
-            docker run --rm -v "$RUNNER_TEMP/release:/release:ro" -e GITHUB_REF_NAME \
-              -e "PKG_ARCH=$(dpkg --print-architecture)" "quay.io/rockylinux/rockylinux:$major" sh -ec '
-                dnf -qy install util-linux "/release/passkey-gate-$GITHUB_REF_NAME-rocky-$PKG_ARCH.rpm"
-                test "$(passkey-gate version)" = "$GITHUB_REF_NAME"
-                runuser -u wlatch -- test -r /etc/wlatch/config.yaml
-              '
-          done
-
-  macos:
-    needs: build
-    strategy:
-      matrix:
-        runner: [macos-15, macos-15-intel]
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-packages
-          path: ${{ runner.temp }}/release
-      - name: Run the macOS archive
-        run: |
-          cd "$RUNNER_TEMP/release"
-          arch=$(uname -m)
-          if [ "$arch" = x86_64 ]; then arch=amd64; fi
-          name="passkey-gate-$GITHUB_REF_NAME-macos-$arch"
-          entry=$(awk -v f="$name.tar.gz" '$2 == f {print; found++} END {exit found != 1}' SHA256SUMS)
-          printf '%s\n' "$entry" | shasum -a 256 -c -
-          tar -xzf "$name.tar.gz"
-          cd "$name"
-          test "$(./passkey-gate version)" = "$GITHUB_REF_NAME"
-          ./passkey-gate --config config.example.yaml users
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ github.ref_name }}
 
   publish:
-    needs: [linux, macos]
+    needs: verify
     runs-on: ubuntu-24.04
     permissions:
       contents: write
