@@ -1,0 +1,11 @@
+import latch.caddy
+
+spa.example.com {
+	header Strict-Transport-Security "max-age=31536000"
+	root * /srv/spa
+	route {
+		import latch
+		try_files {path} /index.html
+		file_server
+	}
+}

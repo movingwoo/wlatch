@@ -1,0 +1,34 @@
+name: passkey-gate
+version: "${WLATCH_PACKAGE_VERSION}"
+arch: "${WLATCH_PACKAGE_ARCH}"
+platform: linux
+description: W-Latch WebAuthn authentication gateway for Caddy and Nginx.
+maintainer: W-Latch contributors
+license: MIT
+section: web
+overrides:
+  deb:
+    depends: [passwd, sqlite3, systemd]
+  rpm:
+    depends: [shadow-utils, sqlite, systemd]
+contents:
+  - src: passkey-gate
+    dst: /usr/bin/passkey-gate
+    file_info: { mode: 0755 }
+  - dst: /etc/wlatch
+    type: dir
+    file_info: { mode: 0750, group: wlatch }
+  - src: service-config.yaml
+    dst: /etc/wlatch/config.yaml
+    type: config|noreplace
+    file_info: { mode: 0640, group: wlatch }
+  - src: units/
+    dst: /usr/lib/systemd/system/
+    type: tree
+  - src: examples/
+    dst: /usr/share/wlatch/
+    type: tree
+scripts:
+  preinstall: preinstall.sh
+  postinstall: postinstall.sh
+  preremove: preremove.sh

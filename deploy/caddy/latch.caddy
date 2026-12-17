@@ -1,0 +1,21 @@
+(latch) {
+	route {
+		@latch_internal path /_auth/verify /_auth/healthz
+		respond @latch_internal 404
+
+		@latch_public path /_auth/*
+		reverse_proxy @latch_public 127.0.0.1:9000
+
+		request_header -Auth-User
+		request_header -X-WLatch-Backend-Cookie
+		forward_auth 127.0.0.1:9000 {
+			uri /_auth/verify?proxy=caddy
+			copy_headers Auth-User X-WLatch-Backend-Cookie
+		}
+
+		request_header -Cookie
+		@latch_app_cookie header X-WLatch-Backend-Cookie *
+		request_header @latch_app_cookie Cookie {http.request.header.X-WLatch-Backend-Cookie}
+		request_header -X-WLatch-Backend-Cookie
+	}
+}

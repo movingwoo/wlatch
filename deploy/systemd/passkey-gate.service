@@ -1,0 +1,20 @@
+[Unit]
+Description=W-Latch Passkey Gate
+After=network.target
+
+[Service]
+User=wlatch
+Group=wlatch
+StateDirectory=wlatch
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/wlatch
+ExecStart=/usr/local/bin/passkey-gate --config /etc/wlatch/config.yaml serve
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

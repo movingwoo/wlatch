@@ -1,0 +1,7 @@
+{
+  "name": "wlatch-browser-test",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node gate.mjs", "test:nginx": "node gate.mjs nginx" },
+  "devDependencies": { "playwright-core": "1.65.1" }
+}

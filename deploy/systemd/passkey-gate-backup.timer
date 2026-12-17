@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily W-Latch online backup
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target

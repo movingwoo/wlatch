@@ -1,0 +1,134 @@
+:root {
+  color-scheme: light dark;
+  --paper: #f5f6f1;
+  --panel: #fffffc;
+  --ink: #192e25;
+  --muted: #53675a;
+  --line: #cdd6ca;
+  --button: #214e38;
+  --on-button: #fff;
+  --accent: #93ad78;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #17211c;
+    --panel: #1e2c24;
+    --ink: #edf2e9;
+    --muted: #b5c7b6;
+    --line: #3d4f43;
+    --button: #bbd7a8;
+    --on-button: #19291e;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  padding: 1.3rem clamp(1.3rem, 5vw, 4rem);
+  border-bottom: 1px solid var(--line);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.brandmark {
+  display: inline-block;
+  width: 1.55rem;
+  height: 1.55rem;
+  background: var(--button);
+  border-radius: 5px;
+  position: relative;
+}
+
+.brandmark::after {
+  content: "";
+  position: absolute;
+  inset: 5px 6px;
+  border-left: 3px solid var(--on-button);
+  border-bottom: 3px solid var(--on-button);
+}
+
+main {
+  min-height: calc(100svh - 4.25rem);
+  display: grid;
+  place-content: center;
+  padding: 1.25rem;
+}
+
+.panel {
+  width: min(25.5rem, calc(100vw - 2.5rem));
+  padding: clamp(1.6rem, 6vw, 2.7rem);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.service {
+  margin: 0 0 .9rem;
+  font-size: .9rem;
+  font-weight: 600;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.9rem, 5vw, 2.4rem);
+  line-height: 1.2;
+  letter-spacing: -.05em;
+}
+
+.instruction, #status, noscript {
+  color: var(--muted);
+  font-size: .95rem;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
+.instruction {
+  margin: .8rem 0 2rem;
+}
+
+button {
+  width: 100%;
+  min-height: 3.1rem;
+  padding: .7rem 1rem;
+  color: var(--on-button);
+  background: var(--button);
+  border: 0;
+  border-radius: 5px;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+
+button:disabled {
+  opacity: .65;
+  cursor: default;
+}
+
+#status {
+  margin: .85rem 0 0;
+}
+
+#status:empty {
+  display: none;
+}

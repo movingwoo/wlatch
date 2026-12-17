@@ -1,0 +1,20 @@
+[Unit]
+Description=Back up the live W-Latch SQLite database
+
+[Service]
+Type=oneshot
+User=wlatch
+Group=wlatch
+StateDirectory=wlatch/backups
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/wlatch/backups
+UMask=0077
+ExecStart=/usr/bin/sqlite3 -readonly /var/lib/wlatch/passkey-gate.db ".timeout 5000" ".backup 'passkey-gate.next.db'"
+ExecStartPost=/usr/bin/mv -f passkey-gate.next.db passkey-gate.db
+NoNewPrivileges=true
+ProtectSystem=strict
+# SQLite can create WAL sidecars after the last writer closes. Keep the DB read-only.
+ReadWritePaths=/var/lib/wlatch
+ReadOnlyPaths=/var/lib/wlatch/passkey-gate.db
+ProtectHome=true
+PrivateTmp=true

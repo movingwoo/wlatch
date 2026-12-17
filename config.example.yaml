@@ -1,0 +1,27 @@
+rp_id: example.com
+rp_name: W-Latch
+origins:
+  - https://example.com
+  - https://app.example.com
+registration_origin: https://example.com
+listen: 127.0.0.1:9000
+path_prefix: /_auth
+trusted_proxies: [127.0.0.1/32]
+user_header: Auth-User
+db_path: ./passkey-gate.db
+session_idle: 12h
+session_absolute: 168h
+invite_default_ttl: 24h
+log_level: info
+ratelimit:
+  clients: 10000
+  begins: 10
+  begin_window: 1m
+  failures: 5
+  failure_window: 10m
+  block_duration: 15m
+  invalid_invites: 5
+  invite_window: 1h
+  ceremonies: 10000
+  ceremony_ttl: 2m
+  body_bytes: 65536
