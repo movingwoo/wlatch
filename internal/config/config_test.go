@@ -91,8 +91,12 @@ func TestDiscoveryAndDatabaseBase(t *testing.T) {
 	if err := os.Unsetenv("WLATCH_DB_PATH"); err != nil {
 		t.Fatal(err)
 	}
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	c, err := Load(installed)
-	if err != nil || c.DBPath != filepath.Join(dir, "state.db") {
+	if err != nil || c.DBPath != filepath.Join(realDir, "state.db") {
 		t.Fatalf("config-relative DB = %q, %v", c.DBPath, err)
 	}
 	if err := os.Remove(installed); err != nil {

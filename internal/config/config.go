@@ -37,6 +37,7 @@ type Limits struct {
 }
 
 type Config struct {
+	SourcePath         string        `yaml:"-"`
 	Listen             string        `yaml:"listen"`
 	RPID               string        `yaml:"rp_id"`
 	RPName             string        `yaml:"rp_name"`
@@ -94,11 +95,28 @@ func firstFile(paths ...string) (string, error) {
 	return "", nil
 }
 
+func resolveConfigPath(path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		dir, err := os.Getwd()
+		if err != nil {
+			return "", err
+		}
+		// Abs and Join would collapse link/.. before following the link.
+		path = dir + string(filepath.Separator) + path
+	}
+	return filepath.EvalSymlinks(path)
+}
+
 // An explicit path must exist. An empty path selects environment-only configuration.
 func Load(path string) (Config, error) {
 	c := Defaults()
 	if path != "" {
-		f, err := os.Open(path)
+		resolved, err := resolveConfigPath(path)
+		if err != nil {
+			return c, err
+		}
+		c.SourcePath = resolved
+		f, err := os.Open(c.SourcePath)
 		if err != nil {
 			return c, err
 		}
@@ -120,7 +138,7 @@ func Load(path string) (Config, error) {
 	}
 	if !filepath.IsAbs(c.DBPath) {
 		// Without a file, filepath.Dir("") is the current directory.
-		abs, err := filepath.Abs(filepath.Join(filepath.Dir(path), c.DBPath))
+		abs, err := filepath.Abs(filepath.Join(filepath.Dir(c.SourcePath), c.DBPath))
 		if err != nil {
 			return c, err
 		}

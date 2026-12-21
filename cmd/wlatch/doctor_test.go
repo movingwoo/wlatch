@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -10,6 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"wlatch/internal/config"
 )
 
 func TestDoctor(t *testing.T) {
@@ -56,7 +61,15 @@ func TestDoctor(t *testing.T) {
 	if err := os.WriteFile(cfg, []byte(data), 0600); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"--config", cfg, "doctor"}
+	link := filepath.Join(dir, "active.yaml")
+	if err := os.Symlink(cfg, link); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := filepath.EvalSymlinks(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--config", link, "doctor"}
 	var out bytes.Buffer
 	if err := run(t.Context(), args, &out, io.Discard); err == nil || !strings.Contains(out.String(), "FAIL  Database") {
 		t.Fatalf("missing DB should fail: %s, %v", out.String(), err)
@@ -71,11 +84,32 @@ func TestDoctor(t *testing.T) {
 	if err := run(t.Context(), args, &out, io.Discard); err != nil {
 		t.Fatal(err, out.String())
 	}
-	for _, want := range []string{cfg, "RP ID", "Allowed origins", db, "Gateway health", "Reverse proxy " + origin, "Backup timer", "checks passed"} {
+	for _, want := range []string{"Configuration: " + resolved, "RP ID", "Allowed origins", db, "Gateway health", "Reverse proxy " + origin, "Backup timer", "checks passed"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("missing %q in report: %s", want, out.String())
 		}
 	}
+	t.Run("healthy origin after timeout", func(t *testing.T) {
+		slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			<-r.Context().Done()
+		}))
+		defer slow.Close()
+		c, err := config.Load(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Origins = []string{slow.URL, origin}
+		results := make(map[string]error)
+		checkNetwork(t.Context(), c, 500*time.Millisecond, func(name string, err error) {
+			results[name] = err
+		})
+		if err := results["Reverse proxy "+slow.URL]; !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("expected slow origin to time out: %v", results)
+		}
+		if err, ok := results["Reverse proxy "+origin]; !ok || err != nil {
+			t.Fatalf("expected healthy origin to pass: %v", results)
+		}
+	})
 	if err := os.Chmod(db, 0644); err != nil {
 		t.Fatal(err)
 	}

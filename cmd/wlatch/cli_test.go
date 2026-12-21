@@ -88,6 +88,41 @@ func TestSameConfigFromDifferentDirectories(t *testing.T) {
 	}
 }
 
+func TestConfigSymlinksShareDatabase(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("WLATCH_DB_PATH", "wlatch.db")
+	if err := os.MkdirAll("actual/nested", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir("alias", 0700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := "rp_id: example.test\nrp_name: Example\norigins: [https://example.test]\nregistration_origin: https://example.test\n"
+	if err := os.WriteFile("actual/config.yaml", []byte(cfg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../actual/nested", "alias/link"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../actual/config.yaml", "alias/file.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--config", "alias/link/../config.yaml", "init", "--name", "first"}
+	if err := run(t.Context(), args, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"actual/config.yaml", "alias/file.yaml"} {
+		var out bytes.Buffer
+		err := run(t.Context(), []string{"--config", path, "invites"}, &out, io.Discard)
+		if err != nil || !strings.Contains(out.String(), "first") {
+			t.Fatalf("expected the original invitation via %s: %s, %v", path, out.String(), err)
+		}
+	}
+	if _, err := os.Stat("alias/wlatch.db"); !os.IsNotExist(err) {
+		t.Fatalf("unexpected database beside the link: %v", err)
+	}
+}
+
 func TestAdministrativeCommandsShareLiveDatabase(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()

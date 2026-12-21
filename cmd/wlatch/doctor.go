@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -20,15 +21,8 @@ import (
 )
 
 func doctor(ctx context.Context, path string, out io.Writer) error {
-	source := "environment only"
-	if path != "" {
-		abs, err := filepath.Abs(path)
-		if err != nil {
-			return err
-		}
-		source = abs
-	}
 	cfg, err := config.Load(path)
+	source := cmp.Or(cfg.SourcePath, path, "environment only")
 	if err != nil {
 		return fmt.Errorf("FAIL  Configuration (%s): %w", source, err)
 	}
@@ -47,14 +41,7 @@ func doctor(ctx context.Context, path string, out io.Writer) error {
 		}
 	}
 	check("Database permissions "+cfg.DBPath, checkDatabase(cfg.DBPath))
-	networkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	client := diagnosticClient(cfg.Listen)
-	health := "http://" + cfg.Listen + cfg.PathPrefix + "/healthz"
-	check("Gateway health "+health, probe(networkCtx, client, health, "application/json", http.StatusOK))
-	for _, origin := range cfg.Origins {
-		check("Reverse proxy "+origin, checkProxy(networkCtx, client, origin, cfg.PathPrefix))
-	}
+	checkNetwork(ctx, cfg, 10*time.Second, check)
 	if runtime.GOOS != "linux" || !systemdRunning() {
 		fmt.Fprintln(out, "SKIP  Backup timer (no systemd)")
 	} else {
@@ -65,6 +52,18 @@ func doctor(ctx context.Context, path string, out io.Writer) error {
 	}
 	fmt.Fprintln(out, "All applicable checks passed.")
 	return nil
+}
+
+func checkNetwork(ctx context.Context, cfg config.Config, originTimeout time.Duration, check func(string, error)) {
+	client := diagnosticClient(cfg.Listen)
+	health := "http://" + cfg.Listen + cfg.PathPrefix + "/healthz"
+	check("Gateway health "+health, probe(ctx, client, health, "application/json", http.StatusOK))
+	for _, origin := range cfg.Origins {
+		originCtx, cancel := context.WithTimeout(ctx, originTimeout)
+		err := checkProxy(originCtx, client, origin, cfg.PathPrefix)
+		cancel()
+		check("Reverse proxy "+origin, err)
+	}
 }
 
 // Opening the normal store can create a DB or repair its permissions.
