@@ -37,6 +37,28 @@ func TestLoadFileAndEnvironment(t *testing.T) {
 	}
 }
 
+func TestRateLimitClientsEnvironment(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.yaml")
+	data := []byte("rp_id: example.test\nrp_name: Gate\norigins: [https://example.test]\nregistration_origin: https://example.test\nratelimit:\n  clients: 20\n")
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WLATCH_RATELIMIT_CLIENTS", "42")
+	cfg, err := Load(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Limits.Clients; got != 42 {
+		t.Errorf("ratelimit.clients = %d, want 42", got)
+	}
+	for _, value := range []string{"0", "-1", "invalid"} {
+		t.Setenv("WLATCH_RATELIMIT_CLIENTS", value)
+		if _, err := Load(file); err == nil {
+			t.Errorf("accepted WLATCH_RATELIMIT_CLIENTS=%q", value)
+		}
+	}
+}
+
 func TestOriginValidation(t *testing.T) {
 	for _, origin := range []string{"https://other.test", "http://example.com", "https://example.com/", "https://example.com/a", "https://example.com?x", "https://example.com#x", "https://user@example.com", "https://*.example.com"} {
 		c := Defaults()
