@@ -180,8 +180,8 @@ func (c *Config) environment() error {
 		}
 	}
 	for key, dst := range map[string]*int{
-		"RATELIMIT_CLIENTS": &l.Clients,
-		"BEGINS":            &l.Begins, "FAILURES": &l.Failures, "INVALID_INVITES": &l.InvalidInvites,
+		"CLIENTS": &l.Clients,
+		"BEGINS":  &l.Begins, "FAILURES": &l.Failures, "INVALID_INVITES": &l.InvalidInvites,
 		"CEREMONIES": &l.Ceremonies, "BODY_BYTES": &l.BodyBytes,
 	} {
 		if value, ok := os.LookupEnv("WLATCH_RATELIMIT_" + key); ok {
