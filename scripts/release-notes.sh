@@ -6,20 +6,20 @@ docs="$repo/blob/$tag/docs"
 download="$repo/releases/download/$tag"
 package="$download/wlatch-$tag"
 
-case "$tag" in
-    v0.2.0|v0.2.0-*)
-        cat <<EOF
-The CLI, Linux packages, and systemd service have been renamed from \`passkey-gate\` to \`wlatch\`. Both DEB and RPM filenames now include \`linux\`.
-
-**Upgrading from v0.1.0?** Back up your configuration and database before installing. On Linux, stop the old service and backup timer and remove the old package. The default database filename has changed to \`wlatch.db\`. Follow the [upgrade guide]($docs/operations.md#업그레이드) to keep your existing users and passkeys. Data is not migrated automatically.
-
-- After setup, run \`sudo -u wlatch wlatch doctor\` on Linux or \`"\$HOME/.local/bin/wlatch" doctor\` on macOS. It checks configuration, database permissions, gateway health, proxy routes, and the systemd backup timer where applicable.
-- The CLI finds the installed configuration on Linux and macOS. Relative database paths resolve from the directory containing the actual configuration file. Listing users, invitations, or passkeys no longer creates a database.
-- The new \`wlatch passkey rename\` command sets a [passkey label]($docs/operations.md#사용자-관리) that appears in \`wlatch passkeys\`.
-
-EOF
-        ;;
-esac
+# Prereleases share the base version's notes but keep their own download links.
+version=${tag#v}
+version=${version%%-*}
+changes=$(awk -v version="$version" '
+    /^##[[:space:]]/ {
+        if (selected) exit
+        selected = ($2 == version)
+        next
+    }
+    selected && (started || NF) { print; started = 1 }
+' "$(dirname "$0")/../CHANGELOG.md")
+if [ -n "$changes" ]; then
+    printf '%s\n\n' "$changes"
+fi
 
 cat <<EOF
 ## Installation
