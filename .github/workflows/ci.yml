@@ -43,6 +43,8 @@ jobs:
           curl -fsSL --retry 3 https://github.com/goreleaser/nfpm/releases/download/v2.49.0/nfpm_2.49.0_Linux_x86_64.tar.gz -o "$tool/nfpm.tar.gz"
           (cd "$tool" && echo '2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7  nfpm.tar.gz' | sha256sum -c - && tar -xzf nfpm.tar.gz nfpm)
           PATH="$tool:$PATH" ./scripts/build-release.sh "$PACKAGE_VERSION" "$RUNNER_TEMP/release"
+      - name: Test release formatting without publishing
+        run: ./tests/release.sh "$PACKAGE_VERSION" "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-packages
@@ -74,28 +76,29 @@ jobs:
         run: |
           (cd "$RUNNER_TEMP/release" && sha256sum -c SHA256SUMS)
           sudo apt-get update
-          sudo apt-get install -y nginx "$RUNNER_TEMP/release/passkey-gate-$PACKAGE_VERSION-ubuntu-$(dpkg --print-architecture).deb"
-          sudo systemctl start passkey-gate.service passkey-gate-backup.timer
+          sudo apt-get install -y nginx "$RUNNER_TEMP/release/wlatch-$PACKAGE_VERSION-linux-$(dpkg --print-architecture).deb"
+          dpkg-query -W wlatch
+          sudo systemctl start wlatch.service wlatch-backup.timer
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:9000/_auth/healthz
-          admin=(sudo -u wlatch /usr/bin/passkey-gate --config /etc/wlatch/config.yaml)
-          backup=/var/lib/wlatch/backups/passkey-gate.db
+          admin=(sudo -u wlatch wlatch)
+          backup=/var/lib/wlatch/backups/wlatch.db
           "${admin[@]}" invite --name online-backup >/dev/null
-          sudo systemctl start passkey-gate-backup.service
+          sudo systemctl start wlatch-backup.service
           test "$(sudo sqlite3 -readonly "$backup" 'PRAGMA integrity_check')" = ok
           test "$(sudo sqlite3 :memory: ".restore '$backup'" "SELECT count(*) FROM invites WHERE name='online-backup'")" = 1
-          sudo systemctl stop passkey-gate.service
+          sudo systemctl stop wlatch.service
           "${admin[@]}" invite --name offline-backup >/dev/null
-          sudo test ! -e /var/lib/wlatch/passkey-gate.db-wal
-          sudo test ! -e /var/lib/wlatch/passkey-gate.db-shm
-          sudo systemctl start passkey-gate-backup.service
+          sudo test ! -e /var/lib/wlatch/wlatch.db-wal
+          sudo test ! -e /var/lib/wlatch/wlatch.db-shm
+          sudo systemctl start wlatch-backup.service
           test "$(sudo sqlite3 -readonly "$backup" 'PRAGMA integrity_check')" = ok
           test "$(sudo sqlite3 :memory: ".restore '$backup'" "SELECT count(*) FROM invites WHERE name='offline-backup'")" = 1
-          sudo systemctl start passkey-gate.service
+          sudo systemctl start wlatch.service
           cd "$RUNNER_TEMP"
           apt-get download caddy
           dpkg-deb -x ./caddy_*.deb ./caddy-test
           export CADDY_BIN="$RUNNER_TEMP/caddy-test/usr/bin/caddy"
-          export NGINX_BIN=/usr/sbin/nginx WLATCH_TEST_BINARY=/usr/bin/passkey-gate
+          export NGINX_BIN=/usr/sbin/nginx WLATCH_TEST_BINARY=/usr/bin/wlatch
           export WLATCH_TEST_DEPLOY=/usr/share/wlatch/deploy
           test "$("$WLATCH_TEST_BINARY" version)" = "$PACKAGE_VERSION"
           cd "$GITHUB_WORKSPACE/tests/browser"
@@ -108,8 +111,9 @@ jobs:
           for major in 8 9 10; do
             docker run --rm -v "$RUNNER_TEMP/release:/release:ro" -e PACKAGE_VERSION \
               -e "PKG_ARCH=$(dpkg --print-architecture)" "quay.io/rockylinux/rockylinux:$major" sh -ec '
-                dnf -qy install util-linux "/release/passkey-gate-$PACKAGE_VERSION-rocky-$PKG_ARCH.rpm"
-                test "$(passkey-gate version)" = "$PACKAGE_VERSION"
+                dnf -qy install util-linux "/release/wlatch-$PACKAGE_VERSION-linux-$PKG_ARCH.rpm"
+                rpm -q wlatch
+                test "$(wlatch version)" = "$PACKAGE_VERSION"
                 runuser -u wlatch -- test -r /etc/wlatch/config.yaml
               '
           done
@@ -133,10 +137,12 @@ jobs:
           cd "$RUNNER_TEMP/release"
           arch=$(uname -m)
           if [ "$arch" = x86_64 ]; then arch=amd64; fi
-          name="passkey-gate-$PACKAGE_VERSION-macos-$arch"
+          name="wlatch-$PACKAGE_VERSION-macos-$arch"
           entry=$(awk -v f="$name.tar.gz" '$2 == f {print; found++} END {exit found != 1}' SHA256SUMS)
           printf '%s\n' "$entry" | shasum -a 256 -c -
           tar -xzf "$name.tar.gz"
           cd "$name"
-          test "$(./passkey-gate version)" = "$PACKAGE_VERSION"
-          ./passkey-gate --config config.example.yaml users
+          test "$(./wlatch version)" = "$PACKAGE_VERSION"
+          cp config.example.yaml wlatch.yaml
+          ./wlatch init >/dev/null
+          ./wlatch users

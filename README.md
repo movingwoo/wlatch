@@ -8,8 +8,10 @@ Caddy나 Nginx 웹서버 뒤에서 운영 중인 서비스에 패스키 로그�
 
 ## 1. 서버에 설치
 
-**Releases**에서 각 운영체제에 맞는 설치 파일을 다운로드 받습니다.  
-[Ubuntu 24.04](docs/install.md#ubuntu) 또는 [Rocky Linux 8–10](docs/install.md#rocky-linux) 설치 안내를 따릅니다.
+**Releases**에서 CPU에 맞는 Linux 설치 파일과 `SHA256SUMS`를 받습니다.
+[Ubuntu 24.04](docs/install.md#ubuntu)는 `.deb`, [Rocky Linux 8–10](docs/install.md#rocky-linux)은 `.rpm`을 선택합니다.
+
+v0.1.0을 사용 중이라면 먼저 [재설치 안내](docs/operations.md#업그레이드)를 확인하세요.
 
 이하 명령은 Linux 기준입니다.  
 [macOS 설치](docs/install.md#macos)와 [소스 빌드](docs/install.md#소스-빌드)는 각 문서를 참조해주세요.
@@ -33,7 +35,7 @@ registration_origin: https://example.com
 ## 3. W-Latch 실행
 
 ```sh
-sudo systemctl enable --now passkey-gate.service passkey-gate-backup.timer
+sudo systemctl enable --now wlatch.service wlatch-backup.timer
 curl -fsS --retry 5 --retry-connrefused -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9000/_auth/healthz
 ```
 
@@ -44,12 +46,16 @@ curl -fsS --retry 5 --retry-connrefused -o /dev/null -w '%{http_code}\n' http://
 `127.0.0.1:8080`처럼 같은 서버에서만 접속할 수 있게 설정합니다.  
 다음으로 [Caddy](docs/proxy.md#caddy) 또는 [Nginx](docs/proxy.md#nginx)에 W-Latch를 연결합니다.
 
-브라우저의 새 비공개 창에서 서비스 주소를 열어 **패스키 로그인** 화면을 확인합니다.
+[설치 진단](docs/operations.md#설치-진단)을 실행한 뒤 브라우저의 새 비공개 창에서 서비스 주소를 열어 **패스키 로그인** 화면을 확인합니다.
+
+```sh
+sudo -u wlatch wlatch doctor
+```
 
 ## 5. 첫 사용자 등록
 
 ```sh
-sudo -u wlatch /usr/bin/passkey-gate --config /etc/wlatch/config.yaml init --name '홍길동'
+sudo -u wlatch wlatch init --name '홍길동'
 ```
 
 본인 계정이라면 출력된 링크를 열어 패스키를 등록하고 로그인합니다.  

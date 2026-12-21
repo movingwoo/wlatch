@@ -8,7 +8,7 @@ listen: 127.0.0.1:9000
 path_prefix: /_auth
 trusted_proxies: [127.0.0.1/32]
 user_header: Auth-User
-db_path: ./passkey-gate.db
+db_path: ./wlatch.db
 session_idle: 12h
 session_absolute: 168h
 invite_default_ttl: 24h

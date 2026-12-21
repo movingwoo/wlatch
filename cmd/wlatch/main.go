@@ -25,9 +25,10 @@ import (
 
 var version = "dev"
 
-const usage = `Usage: passkey-gate [--config FILE] COMMAND
+const usage = `Usage: wlatch [--config FILE] COMMAND
 
   version
+  doctor
   serve
   init [--name NAME] [--ttl 24h]
   invite (--name NAME | --user ID) [--ttl 24h]
@@ -36,10 +37,14 @@ const usage = `Usage: passkey-gate [--config FILE] COMMAND
   users
   user (disable | enable) ID
   passkeys [--user ID]
+  passkey rename ID LABEL
   passkey delete ID
   sessions revoke (--user ID | --all)
 
-Configuration: --config, WLATCH_CONFIG, or ./passkey-gate.yaml.
+Configuration (in order): --config, WLATCH_CONFIG, installed config, ./wlatch.yaml.
+  Linux: /etc/wlatch/config.yaml
+  macOS: ~/Library/Application Support/W-Latch/config.yaml
+Relative database paths start in the configuration file's directory.
 WLATCH_* environment variables override YAML settings.
 `
 
@@ -53,7 +58,7 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, out, logs io.Writer) error {
-	fs := flag.NewFlagSet("passkey-gate", flag.ContinueOnError)
+	fs := flag.NewFlagSet("wlatch", flag.ContinueOnError)
 	fs.SetOutput(logs)
 	path := fs.String("config", os.Getenv("WLATCH_CONFIG"), "YAML configuration file")
 	fs.Usage = func() { fmt.Fprint(logs, usage) }
@@ -76,12 +81,17 @@ func run(ctx context.Context, args []string, out, logs io.Writer) error {
 		return err
 	}
 	if *path == "" {
-		_, err := os.Stat("passkey-gate.yaml")
-		if err == nil {
-			*path = "passkey-gate.yaml"
-		} else if !errors.Is(err, os.ErrNotExist) {
+		discovered, err := config.Discover()
+		if err != nil {
 			return err
 		}
+		*path = discovered
+	}
+	if args[0] == "doctor" {
+		if len(args) != 1 {
+			return errors.New(usage)
+		}
+		return doctor(ctx, *path, out)
 	}
 	cfg, err := config.Load(*path)
 	if err != nil {
@@ -93,9 +103,19 @@ func run(ctx context.Context, args []string, out, logs io.Writer) error {
 	}
 	slog.SetDefault(slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: level})))
 	ctx = audit.WithRecoveryLog(ctx, logs)
-	openDB := store.Open
-	if len(args) == 3 && (args[0] == "sessions" || args[0] == "invite") && args[1] == "revoke" && args[2] == "--all" {
-		openDB = store.OpenExisting
+	openDB := store.OpenExisting
+	switch args[0] {
+	case "init":
+		return createInvite(ctx, cfg, out, true, args[1:])
+	case "invite":
+		if len(args) == 1 || args[1] != "revoke" {
+			return createInvite(ctx, cfg, out, false, args[1:])
+		}
+	case "serve":
+		if len(args) != 1 {
+			return errors.New(usage)
+		}
+		openDB = store.Open
 	}
 	db, err := openDB(ctx, cfg.DBPath)
 	if err != nil {
@@ -118,21 +138,18 @@ func (a *admin) dispatch(ctx context.Context, cmd string, args []string) error {
 		if len(args) == 0 {
 			return a.serve(ctx)
 		}
-	case "init", "invite":
-		if cmd == "invite" && len(args) > 0 && args[0] == "revoke" {
-			if len(args) != 2 {
-				break
-			}
-			if args[1] == "--all" {
-				return invite.Revoke(ctx, a.db, 0)
-			}
-			id, err := positiveID(args[1])
-			if err != nil {
-				return err
-			}
-			return invite.Revoke(ctx, a.db, id)
+	case "invite":
+		if len(args) != 2 || args[0] != "revoke" {
+			break
 		}
-		return a.create(ctx, cmd, args)
+		if args[1] == "--all" {
+			return invite.Revoke(ctx, a.db, 0)
+		}
+		id, err := positiveID(args[1])
+		if err != nil {
+			return err
+		}
+		return invite.Revoke(ctx, a.db, id)
 	case "users", "invites":
 		if len(args) == 0 {
 			return a.list(ctx, cmd, 0)
@@ -159,6 +176,13 @@ func (a *admin) dispatch(ctx context.Context, cmd string, args []string) error {
 		}
 		return session.Revoke(ctx, a.db, id)
 	case "user", "passkey":
+		if cmd == "passkey" && len(args) == 3 && args[0] == "rename" {
+			id, err := positiveID(args[1])
+			if err != nil {
+				return err
+			}
+			return a.renamePasskey(ctx, id, args[2])
+		}
 		if len(args) != 2 {
 			break
 		}
@@ -191,9 +215,8 @@ func userOption(args []string) (int64, error) {
 	return positiveID(args[1])
 }
 
-func (a *admin) create(ctx context.Context, cmd string, args []string) error {
-	first := cmd == "init"
-	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+func createInvite(ctx context.Context, cfg config.Config, out io.Writer, first bool, args []string) error {
+	fs := flag.NewFlagSet("invite", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	name := fs.String("name", "", "new user name")
 	var user string
@@ -202,7 +225,7 @@ func (a *admin) create(ctx context.Context, cmd string, args []string) error {
 	} else {
 		*name = "Owner"
 	}
-	ttl := fs.Duration("ttl", a.cfg.InviteDefaultTTL, "invite lifetime")
+	ttl := fs.Duration("ttl", cfg.InviteDefaultTTL, "invite lifetime")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -216,11 +239,20 @@ func (a *admin) create(ctx context.Context, cmd string, args []string) error {
 			return err
 		}
 	}
-	token, err := invite.Create(ctx, a.db, *name, id, *ttl, first)
+	openDB := store.OpenExisting
+	if first {
+		openDB = store.Open
+	}
+	db, err := openDB(ctx, cfg.DBPath)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(a.out, a.cfg.RegistrationOrigin+a.cfg.PathPrefix+"/register#"+token)
+	defer db.Close()
+	token, err := invite.Create(ctx, db, *name, id, *ttl, first)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, cfg.RegistrationOrigin+cfg.PathPrefix+"/register#"+token)
 	return err
 }
 

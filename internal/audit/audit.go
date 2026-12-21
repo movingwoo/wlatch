@@ -13,7 +13,7 @@ type recoveryKey struct{}
 // WithRecoveryLog keeps committed changes needed after a restore at INFO even
 // when the operator filters routine diagnostics at WARN or ERROR.
 func WithRecoveryLog(ctx context.Context, out io.Writer) context.Context {
-	log := slog.New(slog.NewJSONHandler(out, nil)).With("ip", "", "user_agent", "passkey-gate CLI")
+	log := slog.New(slog.NewJSONHandler(out, nil)).With("ip", "", "user_agent", "wlatch CLI")
 	return context.WithValue(ctx, recoveryKey{}, log)
 }
 
@@ -32,5 +32,5 @@ func Log(ctx context.Context) *slog.Logger {
 	if l, ok := ctx.Value(clientKey{}).(*slog.Logger); ok {
 		return l
 	}
-	return slog.Default().With("ip", "", "user_agent", "passkey-gate CLI")
+	return slog.Default().With("ip", "", "user_agent", "wlatch CLI")
 }

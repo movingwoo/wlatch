@@ -1,12 +1,12 @@
-/passkey-gate
-/passkey-gate.exe
+/wlatch
+/wlatch.exe
 /dist/
 node_modules/
 *.test
 coverage.out
 
-passkey-gate.yaml
-passkey-gate.yml
+wlatch.yaml
+wlatch.yml
 config.yaml
 config.yml
 config.local.yaml
@@ -34,6 +34,7 @@ config.local.yml
 *.pfx
 
 TODO.md
+AGENTS.md
 wlatch-design.md
 *.log
 *.bak

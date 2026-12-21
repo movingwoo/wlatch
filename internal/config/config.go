@@ -8,7 +8,9 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,11 +58,40 @@ func Defaults() Config {
 	return Config{
 		Listen: "127.0.0.1:9000", PathPrefix: "/_auth", TrustedProxies: []string{"127.0.0.1/32"},
 		UserHeader: "Auth-User", SessionIdle: 12 * time.Hour, SessionAbsolute: 7 * 24 * time.Hour,
-		InviteDefaultTTL: 24 * time.Hour, DBPath: "./passkey-gate.db", LogLevel: "info",
+		InviteDefaultTTL: 24 * time.Hour, DBPath: "./wlatch.db", LogLevel: "info",
 		Limits: Limits{Clients: 10000, Begins: 10, BeginWindow: time.Minute, Failures: 5, FailureWindow: 10 * time.Minute,
 			BlockDuration: 15 * time.Minute, InvalidInvites: 5, InviteWindow: time.Hour,
 			Ceremonies: 10000, CeremonyTTL: 2 * time.Minute, BodyBytes: 64 * 1024},
 	}
+}
+
+// Installed configurations take precedence over files in the caller's directory.
+func Discover() (string, error) {
+	var installed string
+	switch runtime.GOOS {
+	case "linux":
+		installed = "/etc/wlatch/config.yaml"
+	case "darwin":
+		if home, err := os.UserConfigDir(); err == nil {
+			installed = filepath.Join(home, "W-Latch", "config.yaml")
+		}
+	}
+	return firstFile(installed, "wlatch.yaml")
+}
+
+func firstFile(paths ...string) (string, error) {
+	for _, path := range paths {
+		if path == "" {
+			continue
+		}
+		// A broken link or unreadable config must not select a different DB.
+		if _, err := os.Lstat(path); err == nil {
+			return filepath.Abs(path)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	return "", nil
 }
 
 // An explicit path must exist. An empty path selects environment-only configuration.
@@ -84,8 +115,18 @@ func Load(path string) (Config, error) {
 	if err := c.environment(); err != nil {
 		return c, err
 	}
-	err := c.Validate()
-	return c, err
+	if err := c.Validate(); err != nil {
+		return c, err
+	}
+	if !filepath.IsAbs(c.DBPath) {
+		// Without a file, filepath.Dir("") is the current directory.
+		abs, err := filepath.Abs(filepath.Join(filepath.Dir(path), c.DBPath))
+		if err != nil {
+			return c, err
+		}
+		c.DBPath = abs
+	}
+	return c, nil
 }
 
 func (c *Config) environment() error {

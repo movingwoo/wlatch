@@ -20,7 +20,7 @@ func (a *admin) list(ctx context.Context, kind string, userID int64) error {
 			FROM invites WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at>? ORDER BY id`
 		args = []any{time.Now().UnixMilli()}
 	case "passkeys":
-		query = `SELECT id AS ID,user_id AS USER_ID,backup_eligible AS BE,backup_state AS BS,sign_count AS SIGN_COUNT,
+		query = `SELECT id AS ID,user_id AS USER_ID,COALESCE(label,'-') AS LABEL,backup_eligible AS BE,backup_state AS BS,sign_count AS SIGN_COUNT,
 			COALESCE(datetime(last_used_at/1000,'unixepoch'),'-') AS LAST_USED_UTC FROM credentials WHERE (?=0 OR user_id=?) ORDER BY id`
 		args = []any{userID, userID}
 	default:

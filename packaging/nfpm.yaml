@@ -1,4 +1,4 @@
-name: passkey-gate
+name: wlatch
 version: "${WLATCH_PACKAGE_VERSION}"
 arch: "${WLATCH_PACKAGE_ARCH}"
 platform: linux
@@ -12,8 +12,8 @@ overrides:
   rpm:
     depends: [shadow-utils, sqlite, systemd]
 contents:
-  - src: passkey-gate
-    dst: /usr/bin/passkey-gate
+  - src: wlatch
+    dst: /usr/bin/wlatch
     file_info: { mode: 0755 }
   - dst: /etc/wlatch
     type: dir

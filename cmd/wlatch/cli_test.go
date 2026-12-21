@@ -18,6 +18,76 @@ import (
 	"wlatch/internal/store"
 )
 
+func TestDefaultConfigAndDatabase(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("WLATCH_CONFIG", "wlatch.yaml")
+	t.Setenv("WLATCH_DB_PATH", "")
+	if err := os.Unsetenv("WLATCH_DB_PATH"); err != nil {
+		t.Fatal(err)
+	}
+	cfg := "rp_id: example.test\nrp_name: Example\norigins: [https://example.test]\nregistration_origin: https://example.test\n"
+	if err := os.WriteFile("wlatch.yaml", []byte(cfg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := run(t.Context(), []string{"help"}, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out.String(), "Usage: wlatch ") || !strings.Contains(out.String(), "./wlatch.yaml") {
+		t.Fatal(out.String())
+	}
+	for _, args := range [][]string{
+		{"users"}, {"invites"}, {"passkeys"}, {"passkeys", "--user", "1"},
+		{"passkey", "rename", "1", "office"}, {"passkey", "delete", "1"},
+		{"user", "disable", "1"}, {"sessions", "revoke", "--user", "1"},
+		{"invite", "revoke", "1"}, {"invite", "--user", "1"},
+	} {
+		if err := run(t.Context(), args, io.Discard, io.Discard); !os.IsNotExist(err) {
+			t.Fatalf("%v without a database: %v", args, err)
+		}
+		if _, err := os.Stat("wlatch.db"); !os.IsNotExist(err) {
+			t.Fatalf("%v created a database", args)
+		}
+	}
+	if err := run(t.Context(), []string{"init"}, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat("wlatch.db"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSameConfigFromDifferentDirectories(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	cfg := "rp_id: example.test\nrp_name: Example\norigins: [https://example.test]\nregistration_origin: https://example.test\ndb_path: state.db\n"
+	if err := os.WriteFile(path, []byte(cfg), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WLATCH_CONFIG", path)
+	t.Setenv("WLATCH_DB_PATH", "override.db")
+	t.Chdir(t.TempDir())
+	if err := run(t.Context(), []string{"init", "--name", "first"}, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "override.db")); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	t.Setenv("WLATCH_CONFIG", "missing.yaml")
+	if err := run(t.Context(), []string{"invites"}, io.Discard, io.Discard); !os.IsNotExist(err) {
+		t.Fatalf("missing WLATCH_CONFIG: %v", err)
+	}
+	var out bytes.Buffer
+	err := run(t.Context(), []string{"--config", path, "invites"}, &out, io.Discard)
+	if err != nil || !strings.Contains(out.String(), "first") {
+		t.Fatalf("expected the original invitation: %s, %v", out.String(), err)
+	}
+	if _, err := os.Stat("override.db"); !os.IsNotExist(err) {
+		t.Fatal("created a second database")
+	}
+}
+
 func TestAdministrativeCommandsShareLiveDatabase(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
@@ -112,6 +182,29 @@ func TestAdministrativeCommandsShareLiveDatabase(t *testing.T) {
 		}
 	}
 	one, two := newSession(1), newSession(2)
+	call(true, "passkey", "rename", "1", "  회사 맥북  ")
+	if got := call(true, "passkeys", "--user", "1"); !strings.Contains(got, "LABEL") || strings.Count(got, "회사 맥북") != 1 {
+		t.Fatalf("passkey label missing: %s", got)
+	}
+	if strings.Contains(call(true, "passkeys", "--user", "2"), "회사 맥북") || strings.Contains(logs.String(), "회사 맥북") {
+		t.Fatal("label leaked across users or into the audit log")
+	}
+	call(false, "passkey", "rename", "999", "missing")
+	call(false, "passkey", "rename", "0", "invalid")
+	call(false, "passkey", "rename", "1")
+	for _, label := range []string{"", "   ", "tab\tkey", "two\nlines", "\x1b[31m", "\xff", strings.Repeat("가", 65)} {
+		call(false, "passkey", "rename", "1", label)
+	}
+	var label string
+	if err := db.QueryRow("SELECT label FROM credentials WHERE id=1").Scan(&label); err != nil || label != "회사 맥북" {
+		t.Fatalf("unexpected stored label: %q, %v", label, err)
+	}
+	call(true, "passkey", "rename", "1", "YubiKey")
+	if got := call(true, "passkeys"); !strings.Contains(got, "YubiKey") || strings.Contains(got, "회사 맥북") {
+		t.Fatalf("unexpected passkey listing: %s", got)
+	}
+	valid(one, 1)
+	valid(two, 2)
 	call(false, "sessions", "revoke")
 	call(false, "sessions", "revoke", "--user", "0")
 	call(false, "sessions", "revoke", "--all", "--user", "1")
@@ -146,12 +239,12 @@ func TestAdministrativeCommandsShareLiveDatabase(t *testing.T) {
 		if err == io.EOF {
 			break
 		}
-		if err != nil || entry["time"] == nil || entry["ip"] == nil || entry["user_agent"] == nil {
+		if err != nil || entry["time"] == nil || entry["ip"] == nil || entry["user_agent"] != "wlatch CLI" {
 			t.Fatal("missing audit context", err)
 		}
 		events[entry["msg"].(string)] = true
 	}
-	for _, name := range []string{"invite.created", "invite.used", "invite.revoked", "credential.registered", "credential.deleted", "user.disabled", "user.enabled", "session.revoked"} {
+	for _, name := range []string{"invite.created", "invite.used", "invite.revoked", "credential.registered", "credential.renamed", "credential.deleted", "user.disabled", "user.enabled", "session.revoked"} {
 		if !events[name] {
 			t.Error("missing event", name)
 		}
