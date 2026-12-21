@@ -11,11 +11,11 @@ for asset do
     case "$asset" in
         *.deb)
             bsdtar -xOf "$asset" 'data.tar.*' > "$work/data.tar"
-            bsdtar -xOf "$work/data.tar" '*/bin/passkey-gate' > "$work/passkey-gate" ;;
-        *.rpm) bsdtar -xOf "$asset" '*/bin/passkey-gate' > "$work/passkey-gate" ;;
-        *.tar.gz) bsdtar -xOf "$asset" '*/passkey-gate' > "$work/passkey-gate" ;;
+            bsdtar -xOf "$work/data.tar" '*/bin/wlatch' > "$work/wlatch" ;;
+        *.rpm) bsdtar -xOf "$asset" '*/bin/wlatch' > "$work/wlatch" ;;
+        *.tar.gz) bsdtar -xOf "$asset" '*/wlatch' > "$work/wlatch" ;;
         *) echo "unknown package: $asset" >&2; exit 1 ;;
     esac
-    actual=$(go version -m "$work/passkey-gate" | awk 'NR == 1 { print $NF }')
+    actual=$(go version -m "$work/wlatch" | awk 'NR == 1 { print $NF }')
     [ "$actual" = "$expected" ] || { echo "$asset: expected $expected, found $actual" >&2; exit 1; }
 done

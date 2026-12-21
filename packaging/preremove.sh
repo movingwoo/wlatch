@@ -4,8 +4,8 @@ set -eu
 case "${1:-}" in
     remove|0)
         if [ -d /run/systemd/system ]; then
-            systemctl disable --now passkey-gate-backup.timer passkey-gate.service
-            systemctl stop passkey-gate-backup.service
+            systemctl disable --now wlatch-backup.timer wlatch.service
+            systemctl stop wlatch-backup.service
         fi
         ;;
 esac

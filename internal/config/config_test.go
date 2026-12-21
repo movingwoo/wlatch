@@ -61,3 +61,69 @@ func TestOriginValidation(t *testing.T) {
 		t.Fatal("public bind accepted")
 	}
 }
+
+func TestDiscoveryAndDatabaseBase(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(t.TempDir())
+	installed := filepath.Join(dir, "config.yaml")
+	local, err := filepath.Abs("wlatch.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		got, err := firstFile(installed, "wlatch.yaml")
+		if err != nil || got != want {
+			t.Fatalf("config path = %q, %v; want %q", got, err, want)
+		}
+	}
+	check("")
+	data := []byte("rp_id: example.test\nrp_name: W-Latch\norigins: [https://example.test]\nregistration_origin: https://example.test\ndb_path: state.db\n")
+	if err := os.WriteFile(local, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(local)
+	if err := os.WriteFile(installed, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(installed)
+	t.Setenv("WLATCH_DB_PATH", "")
+	if err := os.Unsetenv("WLATCH_DB_PATH"); err != nil {
+		t.Fatal(err)
+	}
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(installed)
+	if err != nil || c.DBPath != filepath.Join(realDir, "state.db") {
+		t.Fatalf("config-relative DB = %q, %v", c.DBPath, err)
+	}
+	if err := os.Remove(installed); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("removed.yaml", installed); err != nil {
+		t.Fatal(err)
+	}
+	check(installed)
+	if _, err := Load(installed); !os.IsNotExist(err) {
+		t.Fatalf("broken configuration link: %v", err)
+	}
+}
+
+func TestEnvironmentOnlyDatabase(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("WLATCH_RP_ID", "example.test")
+	t.Setenv("WLATCH_RP_NAME", "Example")
+	t.Setenv("WLATCH_ORIGINS", "https://example.test")
+	t.Setenv("WLATCH_REGISTRATION_ORIGIN", "https://example.test")
+	t.Setenv("WLATCH_DB_PATH", "env.db")
+	want, err := filepath.Abs("env.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load("")
+	if err != nil || cfg.DBPath != want {
+		t.Fatalf("environment DB = %q, %v", cfg.DBPath, err)
+	}
+}

@@ -17,7 +17,7 @@ const deploy = process.env.WLATCH_TEST_DEPLOY || path.join(root, "deploy");
 const frontend = process.argv[2] || "caddy";
 if (!["caddy", "nginx"].includes(frontend)) throw Error("Expected caddy or nginx");
 const dir = await mkdtemp(path.join(tmpdir(), "wlatch-e2e-"));
-const binary = process.env.WLATCH_TEST_BINARY || path.join(dir, "passkey-gate");
+const binary = process.env.WLATCH_TEST_BINARY || path.join(dir, "bin", "wlatch");
 const db = path.join(dir, "state.db");
 const processes = [];
 let browser, backend;
@@ -226,7 +226,8 @@ try {
   const origin = "https://example.test:" + tlsPort, sibling = "https://app.example.test:" + tlsPort;
   const spa = "https://spa.example.test:" + tlsPort;
   if (!process.env.WLATCH_TEST_BINARY) {
-    execFileSync("go", ["build", "-o", binary, "./cmd/passkey-gate"], { cwd: root });
+    await mkdir(path.dirname(binary));
+    execFileSync("go", ["build", "-o", binary, "./cmd/wlatch"], { cwd: root });
   }
   await writeFile(path.join(dir, "config.json"), JSON.stringify({
     rp_id: "example.test", rp_name: "W-Latch", origins: [origin, sibling, spa], registration_origin: origin,
@@ -362,6 +363,9 @@ try {
   await login(sibling + "/api/item");
   const beforeDelete = (await context.cookies(sibling)).find(c => c.name === "__Host-wlatch-session");
   assert.match(cli("passkeys", "--user", "1"), /LAST_USED/);
+  cli("passkey", "rename", "1", "Office key");
+  assert.match(cli("passkeys", "--user", "1"), /Office key/);
+  assert.equal((await request(sibling + "/api/item", { Cookie: "__Host-wlatch-session=" + beforeDelete.value })).status, 200);
   cli("passkey", "delete", "1");
   assert.equal((await request(sibling + "/api/item", { Cookie: "__Host-wlatch-session=" + beforeDelete.value })).status, 401);
   // Enroll a replacement on a second authenticator using the older browser JSON APIs.
