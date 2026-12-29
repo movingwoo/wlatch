@@ -60,4 +60,8 @@ sudo -u wlatch wlatch init --name '홍길동'
 
 ## 라이선스
 
-[MIT 라이선스](LICENSE) · [외부 소프트웨어 라이선스 및 고지](THIRD_PARTY_NOTICES)
+Copyright (c) 2026 W-Latch contributors
+
+W-Latch는 [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`)에 따라 배포됩니다.
+
+[외부 소프트웨어 라이선스 및 고지](THIRD_PARTY_NOTICES)
