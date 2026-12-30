@@ -1,11 +1,13 @@
 W-Latch third-party notices
 ==========================
 
-W-Latch is distributed under the MIT license in LICENSE. The components
-listed below retain their own copyrights and license terms. This file
-covers the Linux and macOS releases for amd64 and arm64. Some components
-are platform-specific. Identical license texts are printed once for the
-components listed together.
+W-Latch is distributed under the GNU Affero General Public License,
+version 3 only (AGPL-3.0-only). See LICENSE for the full text.
+
+The components listed below retain their own copyrights and license terms.
+This file covers the Linux and macOS releases for amd64 and arm64. Some
+components are platform-specific. Identical license texts are printed once
+for the components listed together.
 
 Go and external modules
 -----------------------

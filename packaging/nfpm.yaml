@@ -4,7 +4,7 @@ arch: "${WLATCH_PACKAGE_ARCH}"
 platform: linux
 description: W-Latch WebAuthn authentication gateway for Caddy and Nginx.
 maintainer: W-Latch contributors
-license: MIT
+license: AGPL-3.0-only
 section: web
 overrides:
   deb:
